@@ -215,7 +215,7 @@ return `<tr><td>${esc(x.label)}</td><td class="num">${x.brier10.toFixed(3)}</td>
 }).join('')}</tbody>
 </table>
 </div>
-<div class="formula">impliedValue = launchValue(TVL, chains, excess_7d_carry) × conditionalOdds_24m(age, cat_share, TVL, growth)</div>
+<div class="formula">implied = launchValue(TVL, chains, carry) × odds_24m · Fit: ln(TVL) ${M.val_weights[1].toFixed(2)}±${M.boot_se[1].toFixed(2)}, ln(ch) ${M.val_weights[2].toFixed(2)}±${M.boot_se[2].toFixed(2)}, carry ${M.carry_weight.toFixed(1)}</div>
 </div>
 <div class="card">
 <div class="card-title"><span>Market Cap vs TVL (Log-Log)</span><span><i class="dot" style="background:#f59e0b"></i>Traded (${M.peer_count}) <i class="dot" style="background:#38bdf8;margin-left:6px"></i>Pre-Token</span></div>
@@ -313,7 +313,7 @@ const sens = [
 ['7d growth +20% vs mkt', Math.round(r.lv * Math.exp(M.carry_weight * 0.2)), r.lo, Math.round(r.iv * Math.exp(M.carry_weight * 0.2)), Math.exp(M.carry_weight * 0.2)],
 ['+6 mo unlaunched', r.lv, Math.max(0.10, Number((r.lo * 0.90).toFixed(2))), Math.round(r.lv * Math.max(0.10, r.lo * 0.90)), 0.90],
 ];
-const tickets = [2500, 5000, 10000, 25000];
+const tickets = [...new Set([2500, 5000, sim.tk, 50000])].sort((a, b) => a - b).slice(0, 4);
 const drops = [5, 10, 14];
 const wks = [4, 8, 12, 24];
 return `

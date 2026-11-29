@@ -280,6 +280,8 @@ const bx = [], by = [];
 for (let i = 0; i < peers.length; i++) { const idx = Math.floor(rng() * peers.length); bx.push(valX[idx]); by.push(valY[idx]); }
 bootW.push(fitRidge(bx, by, RIDGE_LAMBDA));
 }
+const seOf = (k) => { const m = bootW.reduce((s, w) => s + w[k], 0) / bootW.length; return round2(Math.sqrt(bootW.reduce((s, w) => s + (w[k] - m) ** 2, 0) / bootW.length)); };
+const boot_se = [seOf(0), seOf(1), seOf(2)];
 const scored = rankedPool.map(({ p, tier }) => {
 const age = ageDays(snapshot.as_of, p.listed_at);
 const launchVal = Math.max(1, Math.round(Math.exp(predictLaunchLog(p, valW))));
@@ -346,7 +348,7 @@ flat_loo: valLadder[0].loo, flat_wf: valLadder[0].wf, val_loo: valLadder[3].loo,
 cov_p25_p75_loo: covRate(cvFull.looRes, q25, q75), cov_p25_p75_wf: covRate(cvFull.wfRes, q25, q75),
 cov_p10_p90_loo: covRate(cvFull.looRes, q10, q90), cov_p10_p90_wf: covRate(cvFull.wfRes, q10, q90),
 odds_base_brier: baseBrierWf, odds_brier_10f: oddsFull.brier10, odds_brier_wf: oddsFull.brierWf, odds_acc_wf: oddsFull.accWf,
-val_weights: valW.map(round4), carry_weight: CARRY_W, odds_weights: oddsW.map(round4),
+val_weights: valW.map(round4), carry_weight: CARRY_W, odds_weights: oddsW.map(round4), boot_se,
 q_mults: { q10: round4(Math.exp(q10)), q25: round4(Math.exp(q25)), q75: round4(Math.exp(q75)), q90: round4(Math.exp(q90)) },
 val_ladder: valLadder, odds_ladder: oddsLadder, ledger,
 };
