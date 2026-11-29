@@ -47,6 +47,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:12.5px/1.45 var(--sans
 .mini-tbl td.num,.mini-tbl th.num{text-align:right}
 .pill-kept{font:600 9.5px var(--mono);color:var(--emerald);background:var(--emerald-bg);padding:1px 5px;border-radius:4px}
 .pill-base{font:600 9.5px var(--mono);color:var(--muted);background:rgba(148,163,184,.12);padding:1px 5px;border-radius:4px}
+.pill-drop{font:600 9.5px var(--mono);color:var(--amber);background:var(--amber-bg);padding:1px 5px;border-radius:4px}
 .formula{margin-top:6px;padding:5px 8px;background:var(--panel2);border-radius:6px;font:11px var(--mono);color:#cbd5e1;border-left:2px solid var(--cyan)}
 
 .controls{display:flex;flex-wrap:wrap;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:8px}

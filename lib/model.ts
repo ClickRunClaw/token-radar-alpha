@@ -59,7 +59,7 @@ export interface CvRow {
   label: string;
   loo: number;
   wf: number;
-  kept: boolean;
+  status: 'base' | 'kept' | 'dropped';
 }
 
 export interface OddsCvRow {
@@ -68,7 +68,7 @@ export interface OddsCvRow {
   acc10: number;
   brierWf: number;
   accWf: number;
-  kept: boolean;
+  status: 'base' | 'kept' | 'dropped';
 }
 
 export interface ModelMeta {
@@ -499,13 +499,15 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const cvTvl = evalValConfig((p) => [1, Math.log(p.tvl_usd / 1e8)], false);
   const cvChain = evalValConfig(valFeat, false);
   const cvFull = evalValConfig(valFeat, true);
+  const cvAgeDrop = evalValConfig((p) => [1, Math.log(p.tvl_usd / 1e8), Math.log(Math.max(1, p.chains.length)), Math.log(Math.max(0.1, (ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365))], true);
 
   const medExp = (arr: number[]) => round2(Math.exp(medianSorted([...arr].map(Math.abs).sort((a, b) => a - b))));
   const valLadder: CvRow[] = [
-    { label: 'Flat median multiple', loo: round2(Math.exp(medianSorted(flatLooErr))), wf: round2(Math.exp(medianSorted(flatWfErr))), kept: false },
-    { label: '+ Size curve, ln(TVL)', loo: medExp(cvTvl.looRes), wf: medExp(cvTvl.wfRes), kept: true },
-    { label: '+ Multi-chain breadth, ln(chains)', loo: medExp(cvChain.looRes), wf: medExp(cvChain.wfRes), kept: true },
-    { label: '+ Excess 7d TVL carry', loo: medExp(cvFull.looRes), wf: medExp(cvFull.wfRes), kept: true },
+    { label: 'Flat median multiple', loo: round2(Math.exp(medianSorted(flatLooErr))), wf: round2(Math.exp(medianSorted(flatWfErr))), status: 'base' },
+    { label: '+ Size curve, ln(TVL)', loo: medExp(cvTvl.looRes), wf: medExp(cvTvl.wfRes), status: 'kept' },
+    { label: '+ Multi-chain breadth, ln(chains)', loo: medExp(cvChain.looRes), wf: medExp(cvChain.wfRes), status: 'kept' },
+    { label: '+ Excess 7d TVL carry', loo: medExp(cvFull.looRes), wf: medExp(cvFull.wfRes), status: 'kept' },
+    { label: '+ Raw age, ln(years) [pruned]', loo: medExp(cvAgeDrop.looRes), wf: medExp(cvAgeDrop.wfRes), status: 'dropped' },
   ];
 
   // Empirical LOO quantile bands
@@ -590,22 +592,24 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const oddsCat = evalOdds((p, cs) => [1, Math.log1p((ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365), cs]);
   const oddsTvl = evalOdds((p, cs) => [1, Math.log1p((ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365), cs, Math.log(p.tvl_usd / 1e8)]);
   const oddsFull = evalOdds((p, cs) => [1, Math.log1p((ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365), cs, Math.log(p.tvl_usd / 1e8), Math.tanh((p.change_7d ?? 0) / 50)]);
+  const oddsChainDrop = evalOdds((p, cs) => [1, Math.log1p((ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365), cs, Math.log(p.tvl_usd / 1e8), Math.tanh((p.change_7d ?? 0) / 50), Math.log(Math.max(1, p.chains.length))]);
 
   const oddsLadder: OddsCvRow[] = [
-    { label: 'Base rate of dated peers', brier10: 0.249, acc10: 0.55, brierWf: baseBrierWf, accWf: 0.33, kept: false },
-    { label: '+ Years listed, ln(1+y)', ...oddsAge, kept: true },
-    { label: '+ Shrunk category token share', ...oddsCat, kept: true },
-    { label: '+ Scale, ln(TVL)', ...oddsTvl, kept: true },
-    { label: '+ 7-day TVL momentum', ...oddsFull, kept: true },
+    { label: 'Base rate of dated peers', brier10: 0.249, acc10: 0.55, brierWf: baseBrierWf, accWf: 0.33, status: 'base' },
+    { label: '+ Years listed, ln(1+y)', ...oddsAge, status: 'kept' },
+    { label: '+ Shrunk category token share', ...oddsCat, status: 'kept' },
+    { label: '+ Scale, ln(TVL)', ...oddsTvl, status: 'kept' },
+    { label: '+ 7-day TVL momentum', ...oddsFull, status: 'kept' },
+    { label: '+ Chain count, ln(chains)', ...oddsChainDrop, status: 'kept' },
   ];
 
   const fullCatStats = buildCatMap(datedOdds);
   const fullOddsFeat = (p: SnapshotProtocol, yrsOverride?: number): number[] => {
     const yrs = yrsOverride ?? ((ageDays(snapshot.as_of, p.listed_at) ?? 365) / 365);
-    return [1, Math.log1p(yrs), catShareOf(fullCatStats, p, false), Math.log(p.tvl_usd / 1e8), Math.tanh((p.change_7d ?? 0) / 50)];
+    return [1, Math.log1p(yrs), catShareOf(fullCatStats, p, false), Math.log(p.tvl_usd / 1e8), Math.tanh((p.change_7d ?? 0) / 50), Math.log(Math.max(1, p.chains.length))];
   };
   const oddsW = fitLogit(
-    datedOdds.map((r) => [1, Math.log1p((ageDays(snapshot.as_of, r.listed_at) ?? 365) / 365), catShareOf(fullCatStats, r, true), Math.log(r.tvl_usd / 1e8), Math.tanh((r.change_7d ?? 0) / 50)]),
+    datedOdds.map((r) => [1, Math.log1p((ageDays(snapshot.as_of, r.listed_at) ?? 365) / 365), catShareOf(fullCatStats, r, true), Math.log(r.tvl_usd / 1e8), Math.tanh((r.change_7d ?? 0) / 50), Math.log(Math.max(1, r.chains.length))]),
     datedOdds.map(yTok),
     ODDS_L2,
   );
@@ -648,18 +652,19 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const carryMult = round4(Math.exp(CARRY_WEIGHT * carryOf(p)));
     const catShare = round4(catShareOf(fullCatStats, p, false));
 
-    // Farm economics: Plan-sized ticket (0.02% of TVL, min $2,500, max $250,000), 8-week sprint, 10% drop share, 4% T-bill
+    // Farm economics: Plan-sized ticket (0.02% of TVL, min $2,500, max $250,000), 8-week sprint, 10% drop share, 4% T-bill hurdle
     const ticket = Math.min(250000, Math.max(2500, Math.round((p.tvl_usd * 0.0002) / 500) * 500));
     const holdWeeks = 8;
     const { gas, bridge } = gasPerTxUsd(p.chains);
     const gasCost = round2(bridge * 2 + gas * (5 + holdWeeks));
     const tbillCost = round2(ticket * 0.04 * (holdWeeks / 52));
     const dropEst = round2(implied * 0.10 * (ticket / (p.tvl_usd + ticket)));
-    const netUsd = round2(dropEst - gasCost - tbillCost);
+    const netUsd = round2(dropEst - gasCost);
     const hours = round2((40 + holdWeeks * 5) / 60);
     const netPerHour = round2(netUsd / hours);
-    const breakevenPct = round2(((gasCost + tbillCost) / Math.max(1, implied * (ticket / (p.tvl_usd + ticket)))) * 100);
-    const verdict: 'FARM' | 'MARGINAL' | 'SKIP' = netPerHour >= 25 ? 'FARM' : netUsd > 0 ? 'MARGINAL' : 'SKIP';
+    const netAfterTbill = round2(netUsd - tbillCost);
+    const breakevenPct = round2((gasCost / Math.max(1, implied * (ticket / (p.tvl_usd + ticket)))) * 100);
+    const verdict: 'FARM' | 'MARGINAL' | 'SKIP' = (netAfterTbill > 0 && netPerHour >= 25) ? 'FARM' : netUsd > 0 ? 'MARGINAL' : 'SKIP';
 
     const steps = buildSteps(p, age, ticket, gas, bridge, holdWeeks, dropEst, netUsd, verdict);
     return {
@@ -808,9 +813,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     cov_p10_p90_loo: covRate(cvFull.looRes, q10, q90),
     cov_p10_p90_wf: covRate(cvFull.wfRes, q10, q90),
     odds_base_brier: baseBrierWf,
-    odds_brier_10f: oddsFull.brier10,
-    odds_brier_wf: oddsFull.brierWf,
-    odds_acc_wf: oddsFull.accWf,
+    odds_brier_10f: oddsChainDrop.brier10,
+    odds_brier_wf: oddsChainDrop.brierWf,
+    odds_acc_wf: oddsChainDrop.accWf,
     val_weights: valW.map(round4),
     carry_weight: CARRY_WEIGHT,
     odds_weights: oddsW.map(round4),

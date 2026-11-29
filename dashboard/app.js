@@ -77,12 +77,13 @@
     const gc = bridge * 2 + gas * (5 + wk);
     const tc = tk * 0.04 * (wk / 52);
     const drop = sv.iv * dp * (tk / (row.tvl + tk));
-    const net = drop - gc - tc;
+    const net = drop - gc;
+    const netAfterTbill = net - tc;
     const hrs = (40 + wk * 5) / 60;
     const nh = net / hrs;
-    const be = ((gc + tc) / Math.max(1, sv.iv * (tk / (row.tvl + tk)))) * 100;
-    const vd = nh >= 25 ? 'F' : net > 0 ? 'M' : 'S';
-    return { tk, gc, tc, drop, net, hrs, nh, be, vd, lv: sv.lv, iv: sv.iv, p25: sv.p25, p75: sv.p75 };
+    const be = (gc / Math.max(1, sv.iv * (tk / (row.tvl + tk)))) * 100;
+    const vd = (netAfterTbill > 0 && nh >= 25) ? 'F' : net > 0 ? 'M' : 'S';
+    return { tk, gc, tc, drop, net, netAfterTbill, hrs, nh, be, vd, lv: sv.lv, iv: sv.iv, p25: sv.p25, p75: sv.p75 };
   }
 
   function filteredRows() {
@@ -214,11 +215,17 @@
           <div class="cv-cols">
             <table class="mini-tbl">
               <thead><tr><th>Valuation Term</th><th class="num">LOO</th><th class="num">Walk-Fwd</th><th>Status</th></tr></thead>
-              <tbody>${M.val_ladder.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">×${x.loo.toFixed(2)}</td><td class="num">×${x.wf.toFixed(2)}</td><td><span class="${x.kept ? 'pill-kept' : 'pill-base'}">${x.kept ? 'kept' : 'base'}</span></td></tr>`).join('')}</tbody>
+              <tbody>${M.val_ladder.map((x) => {
+                const cls = x.status === 'kept' ? 'pill-kept' : x.status === 'dropped' ? 'pill-drop' : 'pill-base';
+                return `<tr><td>${esc(x.label)}</td><td class="num">×${x.loo.toFixed(2)}</td><td class="num">×${x.wf.toFixed(2)}</td><td><span class="${cls}">${x.status}</span></td></tr>`;
+              }).join('')}</tbody>
             </table>
             <table class="mini-tbl">
               <thead><tr><th>Launch-Odds Term</th><th class="num">10-Fold</th><th class="num">Walk-Fwd</th><th>Status</th></tr></thead>
-              <tbody>${M.odds_ladder.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${x.brier10.toFixed(3)}</td><td class="num">${x.brierWf.toFixed(3)}</td><td><span class="${x.kept ? 'pill-kept' : 'pill-base'}">${x.kept ? 'kept' : 'base'}</span></td></tr>`).join('')}</tbody>
+              <tbody>${M.odds_ladder.map((x) => {
+                const cls = x.status === 'kept' ? 'pill-kept' : x.status === 'dropped' ? 'pill-drop' : 'pill-base';
+                return `<tr><td>${esc(x.label)}</td><td class="num">${x.brier10.toFixed(3)}</td><td class="num">${x.brierWf.toFixed(3)}</td><td><span class="${cls}">${x.status}</span></td></tr>`;
+              }).join('')}</tbody>
             </table>
           </div>
           <div class="formula">impliedValue = launchValue(TVL, chains, excess_7d_carry) × conditionalOdds_24m(age, cat_share, TVL, growth)</div>
@@ -406,9 +413,12 @@
             <div class="card-title"><span>7-Step Actionable Farm Playbook</span><span class="num">${fmtUsd(sim.tk)} · ${st.weeks} wk · ${sim.hrs.toFixed(1)}h</span></div>
             <div class="steps">${r.st.map((stepStr, idx) => {
               const m = stepStr.match(/^(.*?)\s*Cost:\s*(.*?)\.\s*Time:\s*(.*?)\.?$/);
-              const body = m ? m[1] : stepStr;
-              const cost = m ? m[2] : 'see step';
-              const time = m ? m[3] : 'see step';
+              let body = m ? m[1] : stepStr;
+              let cost = m ? m[2] : 'see step';
+              let time = m ? m[3] : 'see step';
+              if (idx === 6) {
+                body = `At ${st.weeks * 7}d or TGE, claim only from ${r.n}'s verified portal, revoke approvals, unwind ${fmtUsd(sim.tk)} (est drop $${Math.round(sim.drop)}, net of fees ${fmtSigned(sim.net)} -> ${vName})`;
+              }
               return `<div class="step"><div class="step-num">${idx + 1}</div><div><div class="step-txt">${esc(body)}</div><div class="step-meta"><span class="chip-cost">Cost: ${esc(cost)}</span><span class="chip-time">Time: ${esc(time)}</span></div></div></div>`;
             }).join('')}</div>
           </div>
