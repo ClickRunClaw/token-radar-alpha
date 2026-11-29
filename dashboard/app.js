@@ -5,7 +5,7 @@
   const app = document.getElementById('app');
 
   const st = {
-    tab: 'board', // board | live | method
+    tab: 'board', // board | live | compare | method
     detailSlug: null,
     verdict: 'ALL', // ALL | F | M | S
     tier: 'ALL', // ALL | w | o | e
@@ -16,6 +16,8 @@
     ticketMode: 'smart', // smart | 2500 | 5000 | 10000 | 25000
     dropPct: 10,
     weeks: 8,
+    carryW: M.carry_weight,
+    compare: [R.rows[1]?.s, R.rows[3]?.s].filter(Boolean),
   };
 
   function syncFromHash() {
@@ -53,20 +55,34 @@
     return { gas: 3.20, bridge: 4.00 };
   }
 
+  function simVal(row) {
+    const baseCarry = Math.log(Math.max(0.01, row.km)) / Math.max(0.01, M.carry_weight);
+    const km = Math.exp(baseCarry * st.carryW);
+    const lv = Math.max(1, Math.round(row.bm * row.sm * row.cm * km));
+    const iv = Math.max(1, Math.round(lv * row.lo));
+    return {
+      lv,
+      iv,
+      p25: Math.max(1, Math.round(iv * M.q_mults.q25)),
+      p75: Math.max(1, Math.round(iv * M.q_mults.q75)),
+    };
+  }
+
   function simRow(row, ticketOverride, dropOverride, weeksOverride) {
+    const sv = simVal(row);
     const tk = ticketOverride ?? (st.ticketMode === 'smart' ? row.tk : Number(st.ticketMode));
     const dp = (dropOverride ?? st.dropPct) / 100;
     const wk = weeksOverride ?? st.weeks;
     const { gas, bridge } = gasFor(row.ch);
     const gc = bridge * 2 + gas * (5 + wk);
     const tc = tk * 0.04 * (wk / 52);
-    const drop = row.iv * dp * (tk / (row.tvl + tk));
+    const drop = sv.iv * dp * (tk / (row.tvl + tk));
     const net = drop - gc - tc;
     const hrs = (40 + wk * 5) / 60;
     const nh = net / hrs;
-    const be = ((gc + tc) / Math.max(1, row.iv * (tk / (row.tvl + tk)))) * 100;
+    const be = ((gc + tc) / Math.max(1, sv.iv * (tk / (row.tvl + tk)))) * 100;
     const vd = nh >= 25 ? 'F' : net > 0 ? 'M' : 'S';
-    return { tk, gc, tc, drop, net, hrs, nh, be, vd };
+    return { tk, gc, tc, drop, net, hrs, nh, be, vd, lv: sv.lv, iv: sv.iv, p25: sv.p25, p75: sv.p75 };
   }
 
   function filteredRows() {
@@ -80,7 +96,7 @@
       return true;
     });
     const cmp = {
-      iv: (a, b) => b.r.iv - a.r.iv,
+      iv: (a, b) => b.sim.iv - a.sim.iv,
       nh: (a, b) => b.sim.nh - a.sim.nh,
       lo: (a, b) => b.r.lo - a.r.lo,
       tvl: (a, b) => b.r.tvl - a.r.tvl,
@@ -133,6 +149,7 @@
       </div>
       <div class="tabs">
         <button class="tab ${st.tab === 'board' && !st.detailSlug ? 'active' : ''}" data-tab="board">Launch Board (${R.rows.length})</button>
+        <button class="tab ${st.tab === 'compare' && !st.detailSlug ? 'active' : ''}" data-tab="compare">Compare (${st.compare.length})</button>
         <button class="tab ${st.tab === 'live' && !st.detailSlug ? 'active' : ''}" data-tab="live">Live Peers (${R.live.length})</button>
         <button class="tab ${st.tab === 'method' && !st.detailSlug ? 'active' : ''}" data-tab="method">Model &amp; Rules</button>
       </div>
@@ -236,7 +253,7 @@
           <option value="c7" ${st.sort === 'c7' ? 'selected' : ''}>7d Growth</option>
         </select></label>
         <label class="sim-lbl">Ticket <select id="tkSel">
-          <option value="smart" ${st.ticketMode === 'smart' ? 'selected' : ''}>Smart (TVL-capped)</option>
+          <option value="smart" ${st.ticketMode === 'smart' ? 'selected' : ''}>Plan (0.02% TVL)</option>
           <option value="2500" ${st.ticketMode === '2500' ? 'selected' : ''}>$2,500</option>
           <option value="5000" ${st.ticketMode === '5000' ? 'selected' : ''}>$5,000</option>
           <option value="10000" ${st.ticketMode === '10000' ? 'selected' : ''}>$10,000</option>
@@ -244,6 +261,7 @@
         </select></label>
         <label class="sim-lbl">Drop <select id="dpSel">${[5, 7, 10, 14].map((d) => `<option value="${d}" ${st.dropPct === d ? 'selected' : ''}>${d}%</option>`).join('')}</select></label>
         <label class="sim-lbl">Hold <select id="wkSel">${[4, 8, 12, 24].map((w) => `<option value="${w}" ${st.weeks === w ? 'selected' : ''}>${w} wk</option>`).join('')}</select></label>
+        <label class="sim-lbl">Carry β <select id="cwSel">${[0, 0.5, 1.1, 1.5].map((w) => `<option value="${w}" ${st.carryW === w ? 'selected' : ''}>${w.toFixed(1)}</option>`).join('')}</select></label>
         <button id="rstBtn" class="btn">Reset</button>
         <button id="csvBtn" class="btn">CSV</button>
         <span class="psub num" style="margin-left:auto">${filtered.length} of ${R.rows.length} shown${st.verdict !== 'ALL' || st.tier !== 'ALL' || st.sort !== 'iv' ? ` · sorted by ${st.sort === 'nh' ? 'Net/Hour ↓' : st.sort === 'lo' ? 'Odds ↓' : st.sort === 'tvl' ? 'TVL ↓' : st.sort === 'c7' ? '7d ↓' : 'Implied ↓'}` : ''}</span>
@@ -253,6 +271,7 @@
         <table class="board-tbl">
           <thead>
             <tr>
+              <th class="num" style="width:26px">Cmp</th>
               <th class="num"># · Boot</th>
               <th>Protocol</th>
               <th class="num">TVL</th>
@@ -271,15 +290,17 @@
               const vName = sim.vd === 'F' ? 'FARM' : sim.vd === 'M' ? 'MARGINAL' : 'SKIP';
               const c7Txt = r.c7 === null ? 'n/a' : `${r.c7 >= 0 ? '+' : ''}${r.c7.toFixed(1)}%`;
               const c7Cls = r.c7 === null ? '' : r.c7 >= 0 ? 'pos' : 'neg';
+              const cmpOn = st.compare.includes(r.s) ? 'checked' : '';
               return `<tr data-slug="${esc(r.s)}">
+                <td class="num"><input type="checkbox" class="chk-cmp" data-cmp="${esc(r.s)}" ${cmpOn}></td>
                 <td class="num"><strong>${r.r}</strong><div class="psub">${r.rl}–${r.rh}</div></td>
                 <td><span class="pname">${esc(r.n)}</span>${tTag}<div class="psub">${esc(r.c)} · ${esc(r.ch.slice(0, 2).join(', '))}${r.ch.length > 2 ? ` +${r.ch.length - 2}` : ''}</div></td>
                 <td class="num">${fmtUsd(r.tvl)}</td>
                 <td class="num ${c7Cls}">${c7Txt}</td>
                 <td class="num">${fmtAge(r.ag)}</td>
                 <td class="num">${Math.round(r.lo * 100)}%<span class="odds-bar"><span class="odds-fill" style="width:${Math.round(r.lo * 100)}%"></span></span></td>
-                <td class="num">${fmtUsd(r.lv)}</td>
-                <td class="num"><strong>${fmtUsd(r.iv)}</strong><div class="psub">${fmtUsd(r.p25)}–${fmtUsd(r.p75)}</div></td>
+                <td class="num">${fmtUsd(sim.lv)}</td>
+                <td class="num"><strong>${fmtUsd(sim.iv)}</strong><div class="psub">${fmtUsd(sim.p25)}–${fmtUsd(sim.p75)}</div></td>
                 <td class="num">${fmtUsd(sim.tk)} <span class="badge b-${sim.vd}">${vName}</span><div class="psub">BE ${sim.be.toFixed(1)}% · Net ${fmtSigned(sim.net)}</div></td>
                 <td class="num ${sim.nh >= 25 ? 'pos' : sim.nh > 0 ? 'warn' : 'neg'}"><strong>${fmtSigned(sim.nh)}/h</strong><div class="psub">${sim.hrs.toFixed(1)}h work</div></td>
               </tr>`;
@@ -395,6 +416,28 @@
       </div>`;
   }
 
+  function renderCompare() {
+    const items = st.compare.map((s) => R.rows.find((x) => x.s === s)).filter(Boolean);
+    if (items.length === 0) return `<section class="card"><p>Select up to 3 protocols on the Launch Board to compare side by side.</p></section>`;
+    return `<section class="cmp-grid">${items.map((r) => {
+      const sim = simRow(r);
+      const vName = sim.vd === 'F' ? 'FARM' : sim.vd === 'M' ? 'MARGINAL' : 'SKIP';
+      return `<div class="card">
+        <div class="card-title"><span>#${r.r} ${esc(r.n)}</span><span class="badge b-${sim.vd}">${vName}</span></div>
+        <table class="mini-tbl"><tbody>
+          <tr><td>Category / Chains</td><td class="num">${esc(r.c)} (${r.ch.length})</td></tr>
+          <tr><td>TVL / 7d Growth</td><td class="num">${fmtUsd(r.tvl)} (${r.c7 === null ? 'n/a' : `${r.c7 >= 0 ? '+' : ''}${r.c7.toFixed(1)}%`})</td></tr>
+          <tr><td>Launch Value / Odds</td><td class="num">${fmtUsd(sim.lv)} · ${Math.round(r.lo * 100)}%</td></tr>
+          <tr><td>Implied (P25–P75)</td><td class="num k-cyan"><strong>${fmtUsd(sim.iv)}</strong> (${fmtUsd(sim.p25)}–${fmtUsd(sim.p75)})</td></tr>
+          <tr><td>Plan Ticket / Gas+TBill</td><td class="num">${fmtUsd(sim.tk)} / $${(sim.gc + sim.tc).toFixed(0)}</td></tr>
+          <tr><td>Est Drop / Net / $/h</td><td class="num ${sim.nh >= 25 ? 'pos' : sim.nh > 0 ? 'warn' : 'neg'}"><strong>${fmtUsd(sim.drop)} / ${fmtSigned(sim.net)} / ${fmtSigned(sim.nh)}/h</strong></td></tr>
+          <tr><td>Break-Even Share</td><td class="num">${sim.be.toFixed(1)}%</td></tr>
+        </tbody></table>
+        <button class="btn" style="margin-top:8px" data-open="${esc(r.s)}">Open Full Playbook →</button>
+      </div>`;
+    }).join('')}</section>`;
+  }
+
   function renderLive() {
     return `<section class="card">
       <div class="card-title"><span>Live-Token Comparable Benchmarks (${R.live.length} clean non-wrapper protocols)</span><span>Never mixed into pre-token ranking</span></div>
@@ -435,6 +478,7 @@
   function render() {
     let body = '';
     if (st.detailSlug) body = renderDetail();
+    else if (st.tab === 'compare') body = renderCompare();
     else if (st.tab === 'live') body = renderLive();
     else if (st.tab === 'method') body = renderMethod();
     else body = renderBoard();
@@ -443,6 +487,14 @@
     app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.tab; st.detailSlug = null; render(); }));
     app.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { st.verdict = b.dataset.v; render(); }));
     app.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => { st.tier = b.dataset.t; render(); }));
+    app.querySelectorAll('[data-cmp]').forEach((cb) => cb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const s = cb.dataset.cmp;
+      if (st.compare.includes(s)) st.compare = st.compare.filter((x) => x !== s);
+      else st.compare = [...st.compare.slice(-2), s];
+      render();
+    }));
+    app.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { st.detailSlug = b.dataset.open; render(); }));
     app.querySelectorAll('tr[data-slug]').forEach((tr) => tr.addEventListener('click', () => { st.detailSlug = tr.dataset.slug; render(); }));
     const back = document.getElementById('backBtn');
     if (back) back.addEventListener('click', () => { st.detailSlug = null; render(); });
@@ -459,9 +511,10 @@
     bind('tkSel', 'ticketMode', false);
     bind('dpSel', 'dropPct', true);
     bind('wkSel', 'weeks', true);
+    bind('cwSel', 'carryW', true);
 
     const rst = document.getElementById('rstBtn');
-    if (rst) rst.addEventListener('click', () => { Object.assign(st, { verdict: 'ALL', tier: 'ALL', cat: 'ALL', chain: 'ALL', q: '', sort: 'iv', ticketMode: 'smart', dropPct: 10, weeks: 8 }); render(); });
+    if (rst) rst.addEventListener('click', () => { Object.assign(st, { verdict: 'ALL', tier: 'ALL', cat: 'ALL', chain: 'ALL', q: '', sort: 'iv', ticketMode: 'smart', dropPct: 10, weeks: 8, carryW: M.carry_weight }); render(); });
     const csv = document.getElementById('csvBtn');
     if (csv) csv.addEventListener('click', () => exportCsv(filteredRows()));
   }

@@ -98,4 +98,7 @@ input[type=search]{width:185px}
 .matrix th{background:var(--panel2);color:var(--muted)}
 .matrix td.active-cell{outline:2px solid var(--cyan);background:rgba(56,189,248,.12)}
 .scatter{width:100%;height:142px;display:block}
-@media(max-width:1024px){.kpis{grid-template-columns:repeat(2,1fr)}.ev-grid,.det-grid,.cv-cols{grid-template-columns:1fr}}
+.cmp-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.35);border-radius:9px;padding:7px 11px;margin-bottom:8px}
+.cmp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.chk-cmp{accent-color:var(--cyan);cursor:pointer;width:13px;height:13px}
+@media(max-width:1024px){.kpis{grid-template-columns:repeat(2,1fr)}.ev-grid,.det-grid,.cv-cols,.cmp-grid{grid-template-columns:1fr}}

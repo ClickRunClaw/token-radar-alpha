@@ -648,8 +648,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const carryMult = round4(Math.exp(CARRY_WEIGHT * carryOf(p)));
     const catShare = round4(catShareOf(fullCatStats, p, false));
 
-    // Farm economics: Smart Ticket sized to TVL (0.05% up to $25,000, floor $2,500), 8-week sprint, 10% drop share, 4% T-bill
-    const ticket = Math.min(25000, Math.max(2500, Math.round((p.tvl_usd * 0.0005) / 500) * 500));
+    // Farm economics: Plan-sized ticket (0.02% of TVL, min $2,500, max $250,000), 8-week sprint, 10% drop share, 4% T-bill
+    const ticket = Math.min(250000, Math.max(2500, Math.round((p.tvl_usd * 0.0002) / 500) * 500));
     const holdWeeks = 8;
     const { gas, bridge } = gasPerTxUsd(p.chains);
     const gasCost = round2(bridge * 2 + gas * (5 + holdWeeks));
