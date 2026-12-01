@@ -167,7 +167,7 @@
   }
 
   function renderBoard() {
-    const { board, meta } = getModel();
+    const { board, meta, totalImplied } = getModel();
     const rows = filteredRows();
     const farmCount = board.filter((r) => simRow(r).vd === 'F').length;
     const watchCount = board.filter((r) => r.tier === 'watchlist').length;
@@ -193,7 +193,7 @@
         <div class="ledger-head"><strong>Snapshot Partition Ledger — Complete Audit (${lg.total} / ${lg.total})</strong><span class="num">Board: ${board.length} (${watchCount} watchlist · ${offCount} off-list · ${lg.early} early)</span></div>
         <div class="ledger-bar">${segs.map(([n, c, l]) => `<div class="seg" style="width:${pct(n)}%;background:${c}" title="${esc(l)}"></div>`).join('')}</div>
         <div class="ledger-legend">${segs.map(([, c, l]) => `<span><i class="dot" style="background:${c}"></i>${esc(l)}</span>`).join('')}</div>
-        <div class="checks"><span class="chk">&#10003; ${lg.total}/${lg.total} ledger verified</span><span class="chk">&#10003; Zero wrapper/bridge/CEX mix</span><span class="chk">&#10003; Zero circular targets</span><span class="chk">&#10003; ${refitMatch ? 'JS/TS live refit verified' : 'Live refit'}</span></div>
+        <div class="checks"><span class="chk">&#10003; ${lg.total}/${lg.total} ledger</span><span class="chk">&#10003; ${watchCount}/40 watchlist</span><span class="chk">&#10003; Totals: ${fmtUsd(totalImplied)}</span><span class="chk">&#10003; Zero wrapper/bridge mix</span><span class="chk">&#10003; ${refitMatch ? 'JS/TS refit verified' : 'Live refit'}</span></div>
       </section>
       <section class="ev-grid">
         <div class="card">
@@ -202,7 +202,7 @@
             <table class="mini-tbl"><thead><tr><th>Valuation (Log Err | CV)</th><th class="num">LOO</th><th class="num">WF</th><th>Gate</th></tr></thead><tbody>${meta.val_ladder.map((x) => ladderRow(x.label, `×${x.loo.toFixed(2)}`, `×${x.wf.toFixed(2)}`, x.status)).join('')}</tbody></table>
             <table class="mini-tbl"><thead><tr><th>Launch Odds (24m Survival)</th><th class="num">Brier</th><th class="num">Acc</th><th>Gate</th></tr></thead><tbody>${meta.odds_ladder.map((x) => ladderRow(x.label, x.brierWf.toFixed(3), `${Math.round(x.accWf * 100)}%`, x.status)).join('')}</tbody></table>
           </div>
-          <div class="formula">ln(Cap) = ${meta.val_weights[0].toFixed(2)}±${meta.boot_se[0].toFixed(2)} + ${meta.val_weights[1].toFixed(2)}±${meta.boot_se[1].toFixed(2)}·ln(TVL/100M) + ${meta.val_weights[2].toFixed(2)}±${meta.boot_se[2].toFixed(2)}·ln(ch) + ${st.carryW.toFixed(2)}·excess7d | P25–P75 WF cov: <strong>${Math.round(meta.cov_p25_p75_wf * 100)}%</strong></div>
+          <div class="formula">ln(Cap) = ${meta.val_weights[0].toFixed(2)}±${meta.boot_se[0].toFixed(2)} + ${meta.val_weights[1].toFixed(2)}±${meta.boot_se[1].toFixed(2)}·ln(TVL/100M) + ${meta.val_weights[2].toFixed(2)}±${meta.boot_se[2].toFixed(2)}·ln(ch) + ${st.carryW.toFixed(2)}·excess7d | P25–P75 WF: <strong>${Math.round(meta.cov_p25_p75_wf * 100)}%</strong> (50%) · P10–P90 WF: <strong>${Math.round(meta.cov_p10_p90_wf * 100)}%</strong> (80%)</div>
         </div>
         <div class="card"><div class="card-title"><span>${meta.peer_count} Clean Comps (Gold) vs Pre-Token (Cyan)</span><span>TVL → Cap (P25–P75)</span></div>${renderScatterSvg(null)}</div>
       </section>`;
@@ -252,13 +252,16 @@
   }
 
   function renderDetail() {
-    const { board, meta } = getModel();
+    const { board, live, meta } = getModel();
     const r = board.find((x) => x.slug === st.detailSlug);
     if (!r) return `<div class="card"><button class="btn" id="backBtn">← Back to Board</button><p>Protocol not found.</p></div>`;
     const sim = simRow(r);
     const vName = vFull[sim.vd];
     const tks = [1000, 5000, 25000, 100000], dps = [5, 10, 15], wks = [4, 8, 12, 24];
     const { gas, bridge } = gasFor(r.chains);
+    const peers = live.filter((p) => p.c === r.category)
+      .sort((a, b) => Math.abs(Math.log(a.tvl / r.tvl_usd)) - Math.abs(Math.log(b.tvl / r.tvl_usd)))
+      .slice(0, 5);
     const nearTk = tks.reduce((a, b) => (Math.abs(b - sim.tk) < Math.abs(a - sim.tk) ? b : a));
     const nhCls = sim.nh >= 25 ? 'pos' : sim.nh > 0 ? 'warn' : 'neg';
     const rows = [
@@ -291,6 +294,7 @@
         <div>
           <div class="card" style="margin-bottom:9px"><div class="card-title"><span>Valuation Decomposition (Fitted In-Browser)</span><span>No hardcoded rules</span></div><table class="mini-tbl"><tbody>${rows.map(kvRow).join('')}</tbody></table></div>
           <div class="card" style="margin-bottom:9px"><div class="card-title"><span>Where ${esc(r.name)} Sits vs ${meta.peer_count} Clean Comps</span><span>Green = Selected</span></div>${renderScatterSvg(r.slug)}</div>
+          ${peers.length ? `<div class="card" style="margin-bottom:9px"><div class="card-title"><span>Nearest Priced Peers (${esc(r.category)})</span><span>Held-out comps</span></div><table class="mini-tbl"><thead><tr><th>Token</th><th class="num">TVL</th><th class="num">Mcap</th><th class="num">Cap/TVL</th><th class="num">Pred</th></tr></thead><tbody>${peers.map((p) => `<tr><td>${esc(p.n)}</td><td class="num">${fmtUsd(p.tvl)}</td><td class="num">${fmtUsd(p.mcap)}</td><td class="num">×${p.ratio.toFixed(2)}</td><td class="num">${fmtUsd(p.pred)}</td></tr>`).join('')}</tbody></table></div>` : ''}
           <div class="card">
             <div class="card-title"><span>Ticket × Airdrop Pool Sensitivity (Net USD)</span><span>Active highlighted</span></div>
             <table class="matrix">
