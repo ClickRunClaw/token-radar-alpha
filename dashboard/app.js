@@ -198,11 +198,17 @@
       <section class="ev-grid">
         <div class="card">
           <div class="card-title"><span>Out-of-Sample Validation &amp; Ablation Ladder</span><span>Zero post-hoc tuning</span></div>
-          <div class="cv-cols">
+          <div class="cv-cols" style="grid-template-columns:1.15fr 1fr .85fr">
             <table class="mini-tbl"><thead><tr><th>Valuation (Log Err | CV)</th><th class="num">LOO</th><th class="num">WF</th><th>Gate</th></tr></thead><tbody>${meta.val_ladder.map((x) => ladderRow(x.label, `×${x.loo.toFixed(2)}`, `×${x.wf.toFixed(2)}`, x.status)).join('')}</tbody></table>
-            <table class="mini-tbl"><thead><tr><th>Launch Odds (24m Survival)</th><th class="num">Brier</th><th class="num">Acc</th><th>Gate</th></tr></thead><tbody>${meta.odds_ladder.map((x) => ladderRow(x.label, x.brierWf.toFixed(3), `${Math.round(x.accWf * 100)}%`, x.status)).join('')}</tbody></table>
+            <table class="mini-tbl"><thead><tr><th>Launch Odds (24m)</th><th class="num">Brier</th><th class="num">Acc</th><th>Gate</th></tr></thead><tbody>${meta.odds_ladder.map((x) => ladderRow(x.label, x.brierWf.toFixed(3), `${Math.round(x.accWf * 100)}%`, x.status)).join('')}</tbody></table>
+            <table class="mini-tbl"><thead><tr><th>Range Honesty</th><th class="num">LOO</th><th class="num">WF</th></tr></thead><tbody>
+              <tr><td>P25–P75 (50%)</td><td class="num">${Math.round(meta.cov_p25_p75_loo * 100)}%</td><td class="num"><strong>${Math.round(meta.cov_p25_p75_wf * 100)}%</strong></td></tr>
+              <tr><td>P10–P90 (80%)</td><td class="num">${Math.round(meta.cov_p10_p90_loo * 100)}%</td><td class="num"><strong>${Math.round(meta.cov_p10_p90_wf * 100)}%</strong></td></tr>
+              <tr><td>Model Err</td><td class="num">×${meta.val_loo.toFixed(2)}</td><td class="num"><strong>×${meta.val_wf.toFixed(2)}</strong></td></tr>
+              <tr><td>Flat Base</td><td class="num">×${meta.flat_loo.toFixed(2)}</td><td class="num">×${meta.flat_wf.toFixed(2)}</td></tr>
+            </tbody></table>
           </div>
-          <div class="formula">ln(Cap) = ${meta.val_weights[0].toFixed(2)}±${meta.boot_se[0].toFixed(2)} + ${meta.val_weights[1].toFixed(2)}±${meta.boot_se[1].toFixed(2)}·ln(TVL/100M) + ${meta.val_weights[2].toFixed(2)}±${meta.boot_se[2].toFixed(2)}·ln(ch) + ${st.carryW.toFixed(2)}·excess7d | P25–P75 WF: <strong>${Math.round(meta.cov_p25_p75_wf * 100)}%</strong> (50%) · P10–P90 WF: <strong>${Math.round(meta.cov_p10_p90_wf * 100)}%</strong> (80%)</div>
+          <div class="formula">ln(Cap) = ${meta.val_weights[0].toFixed(2)}±${meta.boot_se[0].toFixed(2)} + ${meta.val_weights[1].toFixed(2)}±${meta.boot_se[1].toFixed(2)}·ln(TVL/100M) + ${meta.val_weights[2].toFixed(2)}±${meta.boot_se[2].toFixed(2)}·ln(ch) + ${st.carryW.toFixed(2)}·excess7d</div>
         </div>
         <div class="card"><div class="card-title"><span>${meta.peer_count} Clean Comps (Gold) vs Pre-Token (Cyan)</span><span>TVL → Cap (P25–P75)</span></div>${renderScatterSvg(null)}</div>
       </section>`;
