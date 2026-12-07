@@ -160,9 +160,9 @@
     const ok = lg.watchlist + lg.offlist + lg.early + lg.live_comp + lg.live_unpriced + lg.out_bridge + lg.out_staking + lg.out_other === lg.total;
     const tabs = [['board', `Launch Board (${board.length})`], ['compare', `Compare (${st.compare.length})`], ['live', `Live Peers (${live.length})`], ['method', 'Model & Rules']];
     return `<header class="topbar">
-      <div class="brand"><div class="logo">AA</div><div><h1>Airdrop Alpha · Token Launch Radar</h1><p>Pre-token protocols ranked by econometric launch value × survival odds · ${ok ? `${lg.total}/${lg.total} verified` : 'audit'}</p></div></div>
+      <div class="brand"><div class="logo">AA</div><div><h1>Airdrop Alpha · Token Launch Radar</h1><p>Econometric launch value × survival odds · ${ok ? `${lg.total}/${lg.total} verified` : 'audit'}</p></div></div>
       <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${st.tab === k && !st.detailSlug ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
-      <div class="meta-right"><div>Snapshot <strong>${esc(SNAP.as_of)}</strong> · Model <strong>${esc(meta.model_version)}</strong></div><div>Market 7d median <strong>${meta.market_median_7d.toFixed(2)}%</strong> · <strong>0</strong> external calls</div></div>
+      <div class="meta-right"><div>Snapshot <strong>${esc(SNAP.as_of)}</strong> · <strong>${esc(meta.model_version)}</strong></div><div>7d median <strong>${meta.market_median_7d.toFixed(2)}%</strong> · <strong>0</strong> ext calls</div></div>
     </header>`;
   }
 
@@ -213,7 +213,7 @@
         <div class="card"><div class="card-title"><span>${meta.peer_count} Clean Comps (Gold) vs Pre-Token (Cyan)</span><span>TVL → Cap (P25–P75)</span></div>${renderScatterSvg(null)}</div>
       </section>`;
 
-    const limit = st.compact ? 18 : 250;
+    const limit = st.compact ? 15 : 250;
     const shown = rows.slice(0, limit);
     const kpis = [
       ['Ranked Pre-Token', board.length, `${watchCount} watch · ${offCount} off-list ≥$50M`, ''],
@@ -227,10 +227,10 @@
       <section class="controls">
         <div class="pill-grp">${[['ALL', 'All'], ['F', 'FARM'], ['M', 'Marginal'], ['S', 'Skip']].map(([k, l]) => `<button class="fpill ${st.verdict === k ? (k === 'ALL' ? 'on' : `on-${k.toLowerCase()}`) : ''}" data-v="${k}">${l}</button>`).join('')}</div>
         <div class="pill-grp">${[['ALL', 'All Tiers'], ['watchlist', 'Watchlist'], ['offlist', 'Off-List'], ['early', 'Early']].map(([k, l]) => `<button class="fpill ${st.tier === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
-        <input id="qbox" type="search" placeholder="Search protocol/chain..." value="${esc(st.q)}" style="width:170px">
+        <input id="qbox" type="search" placeholder="Search..." value="${esc(st.q)}" style="width:155px">
         <select id="catSel">${opts([['ALL', 'All Categories'], ...cats.map((c) => [c, c])], st.cat)}</select>
         <select id="chSel">${opts([['ALL', 'All Chains'], ...chains.map((c) => [c, c])], st.chain)}</select>
-        <select id="sortSel">${opts([['iv', 'Sort: Implied Value'], ['nh', 'Sort: Net $/hour'], ['lo', 'Sort: Launch Odds'], ['tvl', 'Sort: TVL'], ['c7', 'Sort: 7d Growth']], st.sort)}</select>
+        <select id="sortSel">${opts([['iv', 'Sort: Implied'], ['nh', 'Sort: Net $/h'], ['lo', 'Sort: Odds'], ['tvl', 'Sort: TVL'], ['c7', 'Sort: 7d']], st.sort)}</select>
         <label class="sim-lbl">Ticket <select id="tkSel">${opts([['smart', 'Smart Tier'], ['1000', '$1K'], ['5000', '$5K'], ['25000', '$25K'], ['100000', '$100K']], st.ticketMode)}</select></label>
         <label class="sim-lbl">Drop% <select id="dpSel">${opts([5, 8, 10, 12, 15].map((x) => [x, `${x}%`]), st.dropPct)}</select></label>
         <label class="sim-lbl">Weeks <select id="wkSel">${opts([4, 8, 12, 24].map((x) => [x, `${x}w`]), st.weeks)}</select></label>
@@ -254,7 +254,10 @@
             <td><span class="badge b-${sim.vd}">${vFull[sim.vd]}</span></td>
           </tr>`;
         }).join('')}</tbody>
-      </table></section>`;
+      </table></section>${st.compact && st.verdict === 'F' ? (() => {
+        const mRows = getModel().board.map((r) => ({ r, sim: simRow(r) })).filter((x) => x.sim.vd === 'M').sort((a, b) => b.sim.nh - a.sim.nh).slice(0, 3);
+        return mRows.length ? `<section class="card" style="margin-top:8px"><div class="card-title"><span>Closest Marginals — Next Farms If Terms Improve</span><span>Sorted by $/h</span></div><table class="mini-tbl"><tbody>${mRows.map(({ r, sim }) => `<tr><td><strong>#${r.rank} ${esc(r.name)}</strong> <span class="psub">${esc(r.category)} · ${fmtUsd(r.tvl_usd)}</span></td><td class="num">${fmtUsd(sim.iv)}</td><td class="num">${fmtSigned(sim.net)} net</td><td class="num warn"><strong>${fmtSigned(sim.nh)}/h</strong></td></tr>`).join('')}</tbody></table></section>` : '';
+      })() : ''}`;
   }
 
   function renderDetail() {
@@ -272,14 +275,14 @@
     const nhCls = sim.nh >= 25 ? 'pos' : sim.nh > 0 ? 'warn' : 'neg';
     const rows = [
       ['Baseline @ $100M TVL', fmtUsd(r.base_100m_usd)],
-      ['Size Curve Multiplier, ln(TVL/100M)', `×${r.size_mult.toFixed(2)}`],
-      [`Chain Breadth (${r.chains.length} chains)`, `×${r.chain_mult.toFixed(2)}`],
-      [`Excess 7d Carry (weight ${st.carryW.toFixed(2)})`, `×${r.carry_mult.toFixed(2)}`],
-      ['Full Launch Valuation · Cat Token Share', `<strong>${fmtUsd(sim.lv)}</strong> · ${Math.round(r.cat_token_share * 100)}%`],
-      ['24m Launch Odds · Implied (P25–P75)', `<strong>${Math.round(r.launch_odds * 100)}%</strong> · ${fmtUsd(sim.iv)} (${fmtUsd(sim.p25)}–${fmtUsd(sim.p75)})`],
-      [`Smart Ticket · Gas ($${gas.toFixed(2)}/tx + $${bridge.toFixed(2)} br)`, `${fmtUsd(sim.tk)} · $${sim.gc.toFixed(2)}`],
-      [`Est Airdrop (${st.dropPct}% share) · T-Bill 4% Opp`, `${fmtUsd(sim.drop)} · $${sim.tc.toFixed(0)}`],
-      ['Net Profit · Break-Even Drop Share', `<strong>${fmtSigned(sim.net)}</strong> · ${sim.be.toFixed(1)}%`, sim.net >= 0 ? 'pos' : 'neg'],
+      ['Size Mult, ln(TVL/100M)', `×${r.size_mult.toFixed(2)}`],
+      [`Chain Breadth (${r.chains.length} ch)`, `×${r.chain_mult.toFixed(2)}`],
+      [`Excess 7d Carry (w=${st.carryW.toFixed(2)})`, `×${r.carry_mult.toFixed(2)}`],
+      ['Launch Cap · Cat Share', `<strong>${fmtUsd(sim.lv)}</strong> · ${Math.round(r.cat_token_share * 100)}%`],
+      ['24m Odds · Implied (P25–P75)', `<strong>${Math.round(r.launch_odds * 100)}%</strong> · ${fmtUsd(sim.iv)} (${fmtUsd(sim.p25)}–${fmtUsd(sim.p75)})`],
+      [`Ticket · Gas ($${gas.toFixed(2)}/tx+$${bridge.toFixed(2)})`, `${fmtUsd(sim.tk)} · $${sim.gc.toFixed(2)}`],
+      [`Est Drop (${st.dropPct}%) · T-Bill 4%`, `${fmtUsd(sim.drop)} · $${sim.tc.toFixed(0)}`],
+      ['Net Profit · Break-Even', `<strong>${fmtSigned(sim.net)}</strong> · ${sim.be.toFixed(1)}%`, sim.net >= 0 ? 'pos' : 'neg'],
     ];
     const stats = [
       ['Launch Cap', fmtUsd(sim.lv), '', ''],
@@ -358,10 +361,10 @@
   function renderMethod() {
     const { meta } = getModel();
     const lg = meta.ledger;
-    return `<section class="card"><div class="card-title"><span>Econometric Specification &amp; Gate Verification</span><span>Zero hardcoded protocol lists</span></div>
-      <p><strong>1. Mutual-Exclusive ${lg.total}-Protocol Ledger:</strong> ${lg.watchlist} watchlist, ${lg.offlist} off-list standalone pre-token (&ge;$50M, excluding bridges, LSTs, wrappers, CEXs, versioned pools, traded-root siblings), ${lg.early} early (&lt;$50M), ${lg.live_comp} priced comps, ${lg.live_unpriced + lg.out_bridge + lg.out_staking + lg.out_other} unpriced/excluded.</p>
-      <p><strong>2. Out-of-Sample Valuation:</strong> Ridge (λ=3) on ln(TVL/$100M), ln(chains), excess 7d TVL carry (median=${meta.market_median_7d.toFixed(2)}%). LOO ×${meta.val_loo.toFixed(2)}, WF ×${meta.val_wf.toFixed(2)} (vs ×${meta.flat_wf.toFixed(2)} flat; permuted carry neg ctrl ×${meta.val_ladder[5].wf.toFixed(2)}).</p>
-      <p><strong>3. Conditional Survival Launch Odds:</strong> L2 logistic on ln(1+age), OOF category token share, ln(TVL), 7d carry (WF Brier ${meta.odds_brier_wf.toFixed(3)} vs ${meta.odds_base_brier.toFixed(3)} base).</p>
+    return `<section class="card"><div class="card-title"><span>Econometric Specification &amp; Gate Verification</span><span>Zero hardcoded lists</span></div>
+      <p><strong>1. ${lg.total}-Protocol Ledger:</strong> ${lg.watchlist} watchlist, ${lg.offlist} off-list (&ge;$50M, excl. bridges/LSTs/wrappers/CEXs/V2/traded-roots), ${lg.early} early (&lt;$50M), ${lg.live_comp} priced comps, ${lg.live_unpriced + lg.out_bridge + lg.out_staking + lg.out_other} unpriced/excl.</p>
+      <p><strong>2. Valuation:</strong> Ridge (λ=3) on ln(TVL/$100M), ln(ch), excess 7d carry (median=${meta.market_median_7d.toFixed(2)}%). LOO ×${meta.val_loo.toFixed(2)}, WF ×${meta.val_wf.toFixed(2)} (vs ×${meta.flat_wf.toFixed(2)} flat; neg ctrl ×${meta.val_ladder[5].wf.toFixed(2)}).</p>
+      <p><strong>3. Launch Odds:</strong> L2 logistic on ln(1+age), OOF cat share, ln(TVL), 7d carry (WF Brier ${meta.odds_brier_wf.toFixed(3)} vs ${meta.odds_base_brier.toFixed(3)} base).</p>
     </section>`;
   }
 
